@@ -136,8 +136,10 @@ def export_feed(tok):
     """Latest 150 live posts (title, url, labels, date, deadline) for the Claude task:
     the cloud cannot open the blog itself, so it reads this file for the 21-day
     duplicate check, "وظائف مشابهة" links and reminders."""
+    # at least 150 posts, and back at least 22 days (the 21-day duplicate rule), at most 400
     items, page = [], ""
-    while len(items) < 150:
+    cutoff = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 22 * 86400))
+    while len(items) < 400:
         r = call("GET", API + "/posts?maxResults=50&status=live&fetchImages=false" + page, tok)
         for p in r.get("items", []):
             m = re.search(r"آخر موعد[^<]*</th>\s*<td[^>]*>(.*?)</td>", p.get("content", ""), re.S)
@@ -146,11 +148,13 @@ def export_feed(tok):
                           "deadline": re.sub("<[^>]+>", "", m.group(1)).strip() if m else ""})
         if not r.get("nextPageToken"):
             break
+        if len(items) >= 150 and items[-1]["published"][:10] < cutoff:
+            break
         page = "&pageToken=" + r["nextPageToken"]
     os.makedirs("blog/feed", exist_ok=True)
-    json.dump({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "posts": items[:150]},
+    json.dump({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "posts": items},
               open("blog/feed/recent.json", "w"), ensure_ascii=False, indent=1)
-    print("feed:", len(items[:150]), "posts")
+    print("feed:", len(items), "posts")
 
 
 def main():
@@ -178,10 +182,26 @@ def main():
     tok = None if a.check else token()
     seen = set() if a.check else existing_titles(tok)
     failed = 0
+    def save():
+        if not a.check:
+            os.makedirs("blog/published", exist_ok=True)
+            json.dump(done, open(out_path, "w"), ensure_ascii=False, indent=1)
+
     for f in files:
-        post = json.load(open(f))
         slug = os.path.basename(f)[:-5]
         if slug in done_slugs:
+            continue
+        try:
+            post = json.load(open(f))
+        except Exception as e:
+            post = {"_bad": "JSON ما ينقرا: %s" % e}
+        if not isinstance(post, dict) or "_bad" in post or not post.get("title") or not post.get("html"):
+            why = post.get("_bad") if isinstance(post, dict) and "_bad" in post else "الملف مو منشور (ما فيه title و html)"
+            rec = {"slug": slug, "title": None, "status": "rejected", "errors": [why],
+                   "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+            failed += 1
+            done["posts"] = [x for x in done["posts"] if x["slug"] != slug] + [rec]
+            print(slug, "rejected", rec["errors"]); save()
             continue
         rec = {"slug": slug, "title": post.get("title")}
         errs = gate(post, a.date)
@@ -191,12 +211,14 @@ def main():
             rec.update(status="rejected", errors=errs); failed += 1
         elif a.check:
             rec.update(status="ok")
+            seen.add(post["title"])  # the gate also refuses a second file with the same title
         else:
             body = {"kind": "blogger#post", "title": post["title"], "content": post["html"],
                     "labels": post["labels"]}
             try:
                 p = call("POST", API + "/posts/?isDraft=true", tok, body)
                 rec.update(id=p["id"])
+                seen.add(post["title"])  # a second file with the same title in this run is refused
                 if not a.draft and not post.get("draft_only"):
                     p = call("POST", API + "/posts/%s/publish" % p["id"], tok)
                     rec.update(status="live")
@@ -208,10 +230,9 @@ def main():
         rec["at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         done["posts"] = [x for x in done["posts"] if x["slug"] != slug] + [rec]
         print(slug, rec["status"], rec.get("errors", ""))
+        save()  # after every post, so a crash later keeps what was already published
         time.sleep(0 if a.check else 3)
-    if not a.check:
-        os.makedirs("blog/published", exist_ok=True)
-        json.dump(done, open(out_path, "w"), ensure_ascii=False, indent=1)
+    save()
     return 1 if failed and a.check else 0
 
 
