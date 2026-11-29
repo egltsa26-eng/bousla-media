@@ -170,7 +170,10 @@ def main():
         print("no queue for", a.date); return 0
     out_path = "blog/published/%s.json" % a.date
     done = json.load(open(out_path)) if os.path.exists(out_path) else {"date": a.date, "posts": []}
-    done_slugs = {p["slug"] for p in done["posts"] if p.get("status") in ("live", "draft")}
+    # live / draft are done; an "error" that has an id is a draft stuck in Blogger: never retry it
+    # automatically (a retry would duplicate it), a person publishes it from Blogger's drafts
+    done_slugs = {p["slug"] for p in done["posts"]
+                  if p.get("status") in ("live", "draft") or (p.get("status") == "error" and p.get("id"))}
 
     tok = None if a.check else token()
     seen = set() if a.check else existing_titles(tok)
