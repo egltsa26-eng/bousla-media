@@ -87,13 +87,24 @@ def gate(post, date):
 
 
 def token():
+    # strip(): a value pasted with a trailing space or new line breaks the token call
+    cid = os.environ["BLOGGER_CLIENT_ID"].strip()
+    csec = os.environ["BLOGGER_CLIENT_SECRET"].strip()
+    rtok = os.environ["BLOGGER_REFRESH_TOKEN"].strip()
+    # Shape checks only (no value is printed), to tell a swapped or partial paste apart
+    print("key shapes: client_id %s, client_secret %s, refresh_token %s" % (
+        "ok" if re.fullmatch(r"\d+-[0-9a-z]+\.apps\.googleusercontent\.com", cid) else "UNEXPECTED",
+        "ok" if csec.startswith("GOCSPX-") else "UNEXPECTED",
+        "ok" if rtok.startswith("1//") else "UNEXPECTED"))
     data = urllib.parse.urlencode({
-        "client_id": os.environ["BLOGGER_CLIENT_ID"],
-        "client_secret": os.environ["BLOGGER_CLIENT_SECRET"],
-        "refresh_token": os.environ["BLOGGER_REFRESH_TOKEN"],
+        "client_id": cid, "client_secret": csec, "refresh_token": rtok,
         "grant_type": "refresh_token"}).encode()
-    with urllib.request.urlopen("https://oauth2.googleapis.com/token", data, timeout=30) as r:
-        return json.load(r)["access_token"]
+    try:
+        with urllib.request.urlopen("https://oauth2.googleapis.com/token", data, timeout=30) as r:
+            return json.load(r)["access_token"]
+    except urllib.error.HTTPError as e:
+        # Google's error body names the problem (invalid_client, invalid_grant...) and holds no secret
+        raise RuntimeError("token %s %s" % (e.code, e.read().decode()[:300]))
 
 
 def call(method, url, tok, body=None):
