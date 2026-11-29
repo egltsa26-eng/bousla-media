@@ -1,0 +1,91 @@
+name: Bousla blog publish
+
+on:
+  # The Claude task pushes the reviewed posts into blog/queue/<date>/ -> publish right away
+  push:
+    branches: [main]
+    paths: ["blog/queue/**"]
+  # 15:30 Riyadh: fresh list of recent posts for the 15:45 Claude task.
+  # 16:30 and 17:57 Riyadh: backup, publishes anything still waiting in today's queue.
+  schedule:
+    - cron: "30 12 * * *"
+    - cron: "30 13 * * *"
+    - cron: "57 14 * * *"
+  # Manual run from the Actions tab (used for the safe test)
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Date YYYY-MM-DD (empty = today in Riyadh)"
+        required: false
+      mode:
+        description: "check = gate only, draft = drafts only, live = publish"
+        required: true
+        default: "draft"
+        type: choice
+        options: [check, draft, live]
+
+concurrency:
+  group: bousla-blog
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pick date and mode
+        id: p
+        run: |
+          D="${{ github.event.inputs.date }}"
+          [ -z "$D" ] && D=$(TZ=Asia/Riyadh date +%F)
+          M="${{ github.event.inputs.mode }}"
+          [ -z "$M" ] && M=live
+          # Kill switch: create the repo variable BOUSLA_BLOG_PAUSED=1 to stop live publishing
+          [ "${{ vars.BOUSLA_BLOG_PAUSED }}" = "1" ] && [ "$M" = "live" ] && M=draft
+          echo "date=$D" >> "$GITHUB_OUTPUT"
+          echo "mode=$M" >> "$GITHUB_OUTPUT"
+
+      - name: Gate check (same rules as the daily task)
+        continue-on-error: true
+        run: python blog/scripts/publish.py --date "${{ steps.p.outputs.date }}" --check
+
+      - name: Publish
+        if: steps.p.outputs.mode != 'check'
+        env:
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
+          BLOGGER_BLOG_ID: ${{ vars.BLOGGER_BLOG_ID }}
+        run: |
+          FLAG=""
+          [ "${{ steps.p.outputs.mode }}" = "draft" ] && FLAG="--draft"
+          python blog/scripts/publish.py --date "${{ steps.p.outputs.date }}" $FLAG
+
+      - name: Export recent posts (for the Claude task)
+        if: steps.p.outputs.mode != 'check'
+        env:
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
+          BLOGGER_BLOG_ID: ${{ vars.BLOGGER_BLOG_ID }}
+        continue-on-error: true
+        run: python blog/scripts/publish.py --export-feed
+
+      - name: Save result
+        if: always() && steps.p.outputs.mode != 'check'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for d in blog/published blog/feed; do [ -d "$d" ] && git add "$d"; done
+          git diff --cached --quiet && exit 0
+          git commit -m "blog published ${{ steps.p.outputs.date }}"
+          git pull --rebase && git push
