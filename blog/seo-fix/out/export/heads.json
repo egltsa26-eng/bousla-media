@@ -1,0 +1,81 @@
+{
+ "https://www.bouslajobs.com/": {
+  "status": 200,
+  "title": [
+   "بوصلة الوظائف | وظائف السعودية اليوم للثانوية والدبلوم والبكالوريوس"
+  ],
+  "description": [
+   "<meta content='وظائف السعودية اليوم للثانوية والدبلوم والبكالوريوس مع رابط التقديم الرسمي' name='description'/>"
+  ],
+  "og": [
+   "<meta content='بوصلة الوظائف' property='og:title'/>",
+   "<meta content='وظائف السعودية اليوم للثانوية والدبلوم والبكالوريوس مع رابط التقديم الرسمي' property='og:description'/>"
+  ],
+  "canonical": [
+   "<link href='https://www.bouslajobs.com/' rel='canonical'/>"
+  ],
+  "ld_json": 2
+ },
+ "https://www.bouslajobs.com/2026/11/blog-post_30.html": {
+  "status": 200,
+  "title": [
+   "سدافكو تعلن وظيفة عامل مستودع لحملة الثانوية في أبها | بوصلة الوظائف"
+  ],
+  "description": [],
+  "og": [
+   "<meta content='سدافكو تعلن وظيفة عامل مستودع لحملة الثانوية في أبها' property='og:title'/>",
+   "<meta content='وظائف السعودية اليوم للثانوية والدبلوم والبكالوريوس مع رابط التقديم الرسمي' property='og:description'/>"
+  ],
+  "canonical": [
+   "<link href='https://www.bouslajobs.com/2026/11/blog-post_30.html' rel='canonical'/>"
+  ],
+  "ld_json": 2
+ },
+ "https://www.bouslajobs.com/2026/12/blog-post_01.html": {
+  "status": 200,
+  "title": [
+   "مستشفى الملك خالد للعيون يعلن وظيفة محاسب لحملة البكالوريوس | بوصلة الوظائف"
+  ],
+  "description": [],
+  "og": [
+   "<meta content='مستشفى الملك خالد للعيون يعلن وظيفة محاسب لحملة البكالوريوس' property='og:title'/>",
+   "<meta content='وظائف السعودية اليوم للثانوية والدبلوم والبكالوريوس مع رابط التقديم الرسمي' property='og:description'/>"
+  ],
+  "canonical": [
+   "<link href='https://www.bouslajobs.com/2026/12/blog-post_01.html' rel='canonical'/>"
+  ],
+  "ld_json": 2
+ },
+ "https://www.bouslajobs.com/p/blog-page.html": {
+  "status": 200,
+  "title": [
+   "من نحن | بوصلة الوظائف"
+  ],
+  "description": [],
+  "og": [
+   "<meta content='من نحن' property='og:title'/>",
+   "<meta content='وظائف السعودية اليوم للثانوية والدبلوم والبكالوريوس مع رابط التقديم الرسمي' property='og:description'/>"
+  ],
+  "canonical": [
+   "<link href='https://www.bouslajobs.com/p/blog-page.html' rel='canonical'/>"
+  ],
+  "ld_json": 1
+ },
+ "https://www.bouslajobs.com/search/label/%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6": {
+  "status": 200,
+  "title": [
+   "وظائف الرياض | بوصلة الوظائف"
+  ],
+  "description": [
+   "<meta content='وظائف السعودية اليوم للثانوية والدبلوم والبكالوريوس مع رابط التقديم الرسمي' name='description'/>"
+  ],
+  "og": [
+   "<meta content='بوصلة الوظائف' property='og:title'/>",
+   "<meta content='وظائف السعودية اليوم للثانوية والدبلوم والبكالوريوس مع رابط التقديم الرسمي' property='og:description'/>"
+  ],
+  "canonical": [
+   "<link href='https://www.bouslajobs.com/search/label/%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6' rel='canonical'/>"
+  ],
+  "ld_json": 1
+ }
+}
