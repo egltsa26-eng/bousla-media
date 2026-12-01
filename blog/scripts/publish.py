@@ -5,6 +5,17 @@ Reads blog/queue/<DATE>/*.json (posts that already PASSED the independent
 reviewer in the Claude task), checks each one again (gate), publishes it,
 and writes the result to blog/published/<DATE>.json.
 
+Post template of 1 Dec 2026 (SEO plan, section «جاهز للتطبيق»), new posts only:
+- the search description goes in as the post's first paragraph (the API cannot set it);
+- a JobPosting loses the optional fields the ad did not give (validThrough,
+  employmentType, baseSalary), and a template field left unfilled is refused;
+- a queue file with "url_slug" is published first under that latin title, so Blogger
+  builds a readable link from it, then its title is switched to the Arabic one (the
+  link stays); such a file keeps its title to 60 characters and its description to 155;
+- no reminder posts: on every live run, the first line of each post this workflow
+  published shows «باقي 3 أيام على الإغلاق» … «اليوم آخر يوم للتقديم» from its
+  "deadline", then «انتهى التقديم» with its JobPosting removed (posts.patch, never a delete).
+
 No secret is ever stored in the repo: credentials come from the Actions
 secrets BLOGGER_CLIENT_ID, BLOGGER_CLIENT_SECRET, BLOGGER_REFRESH_TOKEN.
 
@@ -14,7 +25,8 @@ Usage:
   python blog/scripts/publish.py --date 2026-11-28 --check    # gate only, no API call
   python blog/scripts/publish.py --export-feed                # write blog/feed/recent.json
 """
-import argparse, glob, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import argparse, datetime, glob, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import html as htmllib
 
 BLOG_ID = os.environ.get("BLOGGER_BLOG_ID") or "6757310118763951976"
 API = "https://www.googleapis.com/blogger/v3/blogs/" + BLOG_ID
@@ -29,6 +41,23 @@ SECTOR = {"صحة", "ضيافة وفنادق", "تجزئة", "لوجستيات",
 AGGREGATORS = ["wdeftksa", "itawteen", "alwdaif", "wazaef", "awamirtawzif", "ewdifh",
                "wazaefsaudi", "wzufa"]
 JOB_SECTIONS = ["تفاصيل الإعلان", "الوظائف المتاحة", "الشروط", "طريقة التقديم", "وظائف مشابهة"]
+
+# Template of 1 Dec 2026 (see the top of this file)
+TITLE_MAX = 60                      # «{الجهة} تعلن وظيفة {المسمى} لحملة {المؤهل} في {المدينة}»
+DESC_MAX = 155                      # characters, files with url_slug (older files: 145 bytes)
+SLUG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+PLACEHOLDER = re.compile(r"\{[^{}]{1,80}\}")    # a template field left unfilled, e.g. {المدينة}
+JP_OPTIONAL = ("validThrough", "employmentType", "baseSalary")   # dropped when the ad does not give them
+JP_REQUIRED = ("title", "description", "datePosted")
+LD_RE = re.compile(r'(<script type="application/ld\+json">)(.*?)(</script>)', re.S)
+STATUS_RE = re.compile(r'<p\b[^>]*\bclass="bousla-status"[^>]*>.*?</p>\n?', re.S)
+STATUS_TEXT = {3: "باقي 3 أيام على الإغلاق", 2: "باقي يومين على الإغلاق",
+               1: "باقي يوم واحد على الإغلاق", 0: "اليوم آخر يوم للتقديم"}
+CLOSED_TEXT = "انتهى التقديم"
+STATUS_STYLE = {
+    "open": "background:#F4EBE0;border-right:4px solid #C9A063;padding:8px 12px;font-weight:bold",
+    "closed": "background:#EEEEEE;border-right:4px solid #5C6860;padding:8px 12px;font-weight:bold;color:#5C6860"}
+MAX_STATUS_PATCHES = 30             # per run, so a mistake can never touch many posts at once
 
 
 def gate(post, date):
@@ -67,23 +96,139 @@ def gate(post, date):
     for href in re.findall(r'href="([^"]+)"', h):
         if any(a in href.lower() for a in AGGREGATORS):
             errs.append("رابط لموقع تجميع: " + href)
+    new_tpl = "url_slug" in post
+    if new_tpl:
+        slug = post.get("url_slug")
+        if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug) or len(slug) > 60:
+            errs.append("url_slug لازم حروف لاتينية صغيرة وأرقام وشرطات، 60 حرف بالأكثر")
+        if len(t.strip()) > TITLE_MAX:
+            errs.append("العنوان أطول من %d حرف" % TITLE_MAX)
+        if reminder:
+            errs.append("ما فيه تدوينة تذكير بالقالب الجديد: الورك فلو يحدّث أول سطر في التدوينة الأصلية")
+    if PLACEHOLDER.search(t):
+        errs.append("العنوان فيه حقل من القالب ما تعبّى")
     desc = post.get("search_description", "")
-    if not desc or len(desc.encode("utf-8")) > 145:
+    if not isinstance(desc, str):
+        desc = ""
+    if new_tpl:
+        if not desc.strip() or len(desc.strip()) > DESC_MAX:
+            errs.append("وصف البحث فاضي أو أطول من %d حرف" % DESC_MAX)
+        elif PLACEHOLDER.search(desc):
+            errs.append("وصف البحث فيه حقل من القالب ما تعبّى")
+    elif not desc or len(desc.encode("utf-8")) > 145:
         errs.append("وصف البحث فاضي أو أطول من 145 بايت")
-    for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>', h, re.S):
+    for m in LD_RE.finditer(h):
         if reminder or "تدريب منتهي بالتوظيف" in labels:
             errs.append("JobPosting على تذكير أو برنامج تدريب")
         try:
-            jp = json.loads(block)
+            jp = json.loads(m.group(2))
         except Exception as e:
             errs.append("JSON-LD ما ينقرا: %s" % e)
             continue
+        if not is_jobposting(jp):
+            continue
+        clean_jobposting(jp)  # checked as it will be sent
+        for k in JP_REQUIRED:
+            if blank(jp.get(k)):
+                errs.append("JobPosting ناقص: " + k)
+        org = jp.get("hiringOrganization")
+        if not isinstance(org, dict) or blank(org.get("name")):
+            errs.append("JobPosting ناقص: hiringOrganization")
+        if blank(jp.get("jobLocation")) and jp.get("jobLocationType") != "TELECOMMUTE":
+            errs.append("JobPosting ناقص: jobLocation")
+        if any(PLACEHOLDER.search(s) for s in strings(jp)):
+            errs.append("JobPosting فيه حقل من القالب ما تعبّى")
         vt = jp.get("validThrough", "")
-        if vt and vt[:10] < date:
+        if isinstance(vt, str) and vt and vt[:10] < date:
             errs.append("validThrough منتهي")
     if post.get("deadline") and post["deadline"] < date:
         errs.append("آخر موعد فات")
     return errs
+
+
+def blank(v):
+    """Empty, or still a template placeholder such as {المدينة}."""
+    if v is None:
+        return True
+    if isinstance(v, str):
+        return not v.strip() or bool(PLACEHOLDER.search(v))
+    if isinstance(v, (list, dict)):
+        return not v
+    return False
+
+
+def strings(v):
+    """Every text value inside a JSON value."""
+    if isinstance(v, str):
+        yield v
+    elif isinstance(v, dict):
+        for x in v.values():
+            yield from strings(x)
+    elif isinstance(v, list):
+        for x in v:
+            yield from strings(x)
+
+
+def is_jobposting(v):
+    return isinstance(v, dict) and v.get("@type") == "JobPosting"
+
+
+def clean_jobposting(jp):
+    """Drops the optional fields the ad did not give (empty or still a placeholder).
+    Returns the names it dropped."""
+    gone = []
+    for k in JP_OPTIONAL:
+        if k in jp and (blank(jp[k]) or any(PLACEHOLDER.search(s) for s in strings(jp[k]))):
+            del jp[k]
+            gone.append(k)
+    return gone
+
+
+def clean_ld(h):
+    """The post HTML with each JobPosting cleaned; a block with nothing to drop stays byte for byte."""
+    def fix(m):
+        try:
+            jp = json.loads(m.group(2))
+        except Exception:
+            return m.group(0)
+        if not is_jobposting(jp) or not clean_jobposting(jp):
+            return m.group(0)
+        return m.group(1) + json.dumps(jp, ensure_ascii=False).replace("</script", "<\\/script") + m.group(3)
+    return LD_RE.sub(fix, h)
+
+
+def drop_jobposting(h):
+    """The post HTML without its JobPosting blocks (after the job closes); other blocks stay."""
+    def fix(m):
+        try:
+            return "" if is_jobposting(json.loads(m.group(2))) else m.group(0)
+        except Exception:
+            return m.group(0)
+    return LD_RE.sub(fix, h)
+
+
+def build_content(post):
+    """The HTML sent to Blogger for a new post: the search description as its first
+    paragraph (the Blogger API cannot set the search description), then the body."""
+    h = clean_ld(post["html"])
+    d = post.get("search_description")
+    if not post.get("reminder") and isinstance(d, str) and d.strip():
+        lead = "<p>%s</p>" % htmllib.escape(d.strip(), quote=False)
+        if lead not in h:
+            h = lead + "\n" + h
+    return h
+
+
+def latin_title(post):
+    """The title of the first publish, from which Blogger builds the link."""
+    return post["url_slug"].replace("-", " ")
+
+
+def slug_in_url(url, slug):
+    """Did Blogger build the link from the latin title? (it may shorten a long one)"""
+    seg = urllib.parse.urlparse(url or "").path.rsplit("/", 1)[-1]
+    seg = seg[:-5] if seg.endswith(".html") else seg
+    return bool(seg) and seg.split("-")[0] == slug.split("-")[0]
 
 
 def token():
@@ -157,6 +302,95 @@ def export_feed(tok):
     print("feed:", len(items), "posts")
 
 
+def riyadh_today():
+    return time.strftime("%Y-%m-%d", time.gmtime(time.time() + 3 * 3600))
+
+
+def status_for(deadline, today):
+    """The first line a post shows for its deadline; None while more than 3 days are left."""
+    left = (datetime.date.fromisoformat(deadline) - datetime.date.fromisoformat(today)).days
+    return CLOSED_TEXT if left < 0 else STATUS_TEXT.get(left)
+
+
+def with_status(content, text):
+    """The post HTML with its status line at the very top (added, or replaced in place);
+    once closed, also without its JobPosting."""
+    style = STATUS_STYLE["closed" if text == CLOSED_TEXT else "open"]
+    line = '<p class="bousla-status" style="%s">%s</p>\n' % (style, htmllib.escape(text, quote=False))
+    new, n = STATUS_RE.subn(lambda m: line, content, count=1)
+    if not n:
+        new = line + content
+    return drop_jobposting(new) if text == CLOSED_TEXT else new
+
+
+def queue_deadline(qdate, slug):
+    try:
+        d = json.load(open("blog/queue/%s/%s.json" % (qdate, slug))).get("deadline", "")
+    except Exception:
+        return ""
+    return d if isinstance(d, str) else ""
+
+
+def update_status_lines(tok):
+    """Reminders without reminder posts: the posts this workflow published (blog/published/)
+    get their first line updated from their deadline. Never stops the run: the feed export
+    and the save step come after it."""
+    try:
+        _update_status_lines(tok)
+    except Exception as e:
+        print("status lines stopped:", str(e)[:300])
+
+
+def _update_status_lines(tok):
+    today, todo = riyadh_today(), []
+    for path in sorted(glob.glob("blog/published/*.json")):
+        try:
+            done = json.load(open(path))
+        except Exception:
+            continue
+        for rec in done.get("posts", []):
+            if rec.get("status") != "live" or not rec.get("id"):
+                continue
+            deadline = rec.get("deadline") or queue_deadline(os.path.basename(path)[:-5], rec.get("slug", ""))
+            if not isinstance(deadline, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", deadline):
+                continue
+            try:
+                want = status_for(deadline, today)
+            except ValueError:  # not a real date (e.g. 2026-02-30): that post only is skipped
+                continue
+            if want and rec.get("status_line") != want:
+                todo.append((deadline, path, rec["slug"], want))
+    if not todo:
+        print("status lines: nothing to change")
+        return
+    if tok is None:
+        tok = token()
+    for deadline, path, slug, want in sorted(todo)[:MAX_STATUS_PATCHES]:  # closed ones first
+        done = json.load(open(path))
+        rec = next(r for r in done["posts"] if r.get("slug") == slug)
+        try:
+            p = call("GET", API + "/posts/%s?view=ADMIN" % rec["id"], tok)
+            content = p.get("content") or ""
+            # never write over a body that did not come back whole
+            if p.get("id") != rec["id"] or "اضغط هنا" not in content:
+                raise RuntimeError("محتوى التدوينة ما رجع كامل من Blogger، ما تعدّلت")
+            if p.get("status") not in (None, "LIVE"):
+                raise RuntimeError("التدوينة مو منشورة (%s)" % p.get("status"))
+            new = with_status(content, want)
+            if new != content:
+                call("PATCH", API + "/posts/%s" % rec["id"], tok, {"content": new})
+            rec.update(status_line=want, status_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+            if want == CLOSED_TEXT:
+                rec["closed_at"] = rec["status_at"]
+            rec.pop("status_error", None)
+            print(slug, "status:", want)
+        except Exception as e:
+            rec["status_error"] = str(e)[:300]
+            print(slug, "status error:", rec["status_error"])
+        json.dump(done, open(path, "w"), ensure_ascii=False, indent=1)
+        time.sleep(1)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--date")
@@ -171,7 +405,10 @@ def main():
 
     files = sorted(glob.glob("blog/queue/%s/*.json" % a.date))
     if not files:
-        print("no queue for", a.date); return 0
+        print("no queue for", a.date)
+        if not a.check and not a.draft:
+            update_status_lines(None)
+        return 0
     out_path = "blog/published/%s.json" % a.date
     done = json.load(open(out_path)) if os.path.exists(out_path) else {"date": a.date, "posts": []}
     # live / draft are done; an "error" that has an id is a draft stuck in Blogger: never retry it
@@ -182,6 +419,7 @@ def main():
     tok = None if a.check else token()
     seen = set() if a.check else existing_titles(tok)
     failed = 0
+    slug_on = True  # turned off for the rest of the run if Blogger does not build the link from a latin title
     def save():
         if not a.check:
             os.makedirs("blog/published", exist_ok=True)
@@ -204,26 +442,51 @@ def main():
             print(slug, "rejected", rec["errors"]); save()
             continue
         rec = {"slug": slug, "title": post.get("title")}
+        if isinstance(post.get("deadline"), str) and post["deadline"]:
+            rec["deadline"] = post["deadline"]  # the status line of this post comes from it
         errs = gate(post, a.date)
         if post.get("title") in seen:
             errs.append("منشور بنفس العنوان موجود")
+        new_tpl = isinstance(post.get("url_slug"), str) and SLUG_RE.fullmatch(post["url_slug"])
+        if new_tpl and latin_title(post) in seen:
+            errs.append("فيه منشور ثاني بنفس url_slug")
         if errs:
             rec.update(status="rejected", errors=errs); failed += 1
         elif a.check:
             rec.update(status="ok")
             seen.add(post["title"])  # the gate also refuses a second file with the same title
+            if new_tpl:
+                seen.add(latin_title(post))
         else:
-            body = {"kind": "blogger#post", "title": post["title"], "content": post["html"],
-                    "labels": post["labels"]}
+            go_live = not a.draft and not post.get("draft_only")
+            latin = latin_title(post) if new_tpl and go_live and slug_on else None
+            body = {"kind": "blogger#post", "title": latin or post["title"],
+                    "content": build_content(post), "labels": post["labels"]}
             try:
                 p = call("POST", API + "/posts/?isDraft=true", tok, body)
-                rec.update(id=p["id"])
                 seen.add(post["title"])  # a second file with the same title in this run is refused
-                if not a.draft and not post.get("draft_only"):
+                if latin:
+                    seen.add(latin)
+                # written at once: if the run stops half way, the next run sees the id and never duplicates it
+                rec.update(id=p["id"], status="error", errors=["وقف النشر بعد ما انخلقت المسودة"])
+                save()
+                if go_live:
                     p = call("POST", API + "/posts/%s/publish" % p["id"], tok)
+                    if latin:
+                        rec.update(url=p.get("url", ""))
+                        try:
+                            p = call("PATCH", API + "/posts/%s" % p["id"], tok, {"title": post["title"]})
+                        except Exception as e:
+                            raise RuntimeError("انتشرت بالعنوان اللاتيني وما رجع العنوان للعربي: %s" % e)
+                        if (p.get("title") or "").strip() == latin:
+                            raise RuntimeError("انتشرت بالعنوان اللاتيني وما رجع العنوان للعربي")
+                        rec["slug_ok"] = slug_in_url(p.get("url", ""), post["url_slug"])
+                        if not rec["slug_ok"]:
+                            slug_on = False  # the link did not come from it: plain titles for the rest of this run
                     rec.update(status="live")
                 else:
                     rec.update(status="draft")
+                rec.pop("errors", None)
                 rec.update(id=p["id"], url=p.get("url", ""))
             except Exception as e:
                 rec.update(status="error", errors=[str(e)]); failed += 1
@@ -233,6 +496,8 @@ def main():
         save()  # after every post, so a crash later keeps what was already published
         time.sleep(0 if a.check else 3)
     save()
+    if not a.check and not a.draft:
+        update_status_lines(tok)
     return 1 if failed and a.check else 0
 
 
