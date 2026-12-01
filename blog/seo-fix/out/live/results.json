@@ -243,7 +243,17 @@
    "status": "done",
    "url": "https://www.bouslajobs.com/2026/12/jadarat-registration-step-by-step.html",
    "slug_ok": true
+  },
+  {
+   "key": "fake-jobs",
+   "op": "new_post",
+   "label": "مقالة: كيف تكشف إعلان الوظيفة الوهمي وتتجنب طلب الرسوم",
+   "at": "2026-12-01T17:44:47Z",
+   "id": "5571660967448309824",
+   "status": "done",
+   "url": "https://www.bouslajobs.com/2026/12/how-to-spot-fake-job-ads.html",
+   "slug_ok": true
   }
  ],
- "at": "2026-12-01T17:43:34Z"
+ "at": "2026-12-01T17:44:47Z"
 }
