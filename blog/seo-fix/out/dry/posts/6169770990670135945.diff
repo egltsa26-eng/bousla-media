@@ -1,0 +1,5 @@
+--- before
++++ after
+@@ -1 +1,2 @@
++<p class="bousla-status" style="background:#EEEEEE;border-right:4px solid #5C6860;padding:8px 12px;font-weight:bold;color:#5C6860">انتهى التقديم</p>
+ <p>يا من تدوّر على أول وظيفة، كودو فاتحة الباب لطاقم الخدمة في فروعها بكل مناطق المملكة، والمؤهل ما يوقفك سواء معك ابتدائية أو ثانوية أو دبلوم.</p>
