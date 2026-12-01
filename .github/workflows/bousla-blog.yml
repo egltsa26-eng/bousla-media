@@ -69,8 +69,9 @@ jobs:
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
           BLOGGER_BLOG_ID: ${{ vars.BLOGGER_BLOG_ID }}
-          # Repo variable BOUSLA_LATIN_FIRST=1: publish new-template posts under their latin
-          # url_slug title first, for a readable link (off until one supervised trial)
+          # Repo variable BOUSLA_LATIN_FIRST: publish new-template posts under their latin
+          # url_slug title first, for a readable link. Off until one supervised trial:
+          # "trial" = the first such post of a run only, "1" = every one
           BOUSLA_LATIN_FIRST: ${{ vars.BOUSLA_LATIN_FIRST }}
         run: |
           FLAG=""

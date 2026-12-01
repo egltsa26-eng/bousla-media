@@ -11,9 +11,10 @@ JobPosting loses the optional fields the ad did not give (validThrough, employme
 baseSalary) and a template field left unfilled is refused. A file with "url_slug":
 - keeps its title to 60 characters and its search description to 155;
 - gets its search description as the post's first paragraph (the API cannot set it);
-- with the repo variable BOUSLA_LATIN_FIRST=1 (off until one supervised trial), is
-  published first under its latin url_slug title, so Blogger builds a readable link
-  from it, then its title is switched to the Arabic one (the link stays);
+- with the repo variable BOUSLA_LATIN_FIRST (off until one supervised trial; "trial" =
+  the first such post of a run only, "1" = every one), is published first under its
+  latin url_slug title, so Blogger builds a readable link from it, then its title is
+  switched to the Arabic one (the link stays);
 - gets no reminder post: on every live run its first line shows «باقي 3 أيام على الإغلاق
   (آخر يوم 5 ديسمبر)» … «آخر يوم للتقديم: 5 ديسمبر» from its "deadline", then «انتهى
   التقديم» with its JobPosting removed (posts.patch, never a delete).
@@ -64,8 +65,9 @@ STATUS_STYLE = {
 MAX_STATUS_PATCHES = 30             # per run, so a mistake can never touch many posts at once
 STATUS_SECONDS = 120                # the status step never takes longer than this in one run
 STATUS_GIVE_UP_DAYS = 7             # a post that keeps failing is left alone a week after its deadline
-# Repo variable BOUSLA_LATIN_FIRST=1 (passed by the workflow): off until one supervised trial
-LATIN_FIRST = os.environ.get("BOUSLA_LATIN_FIRST", "").strip() == "1"
+# Repo variable BOUSLA_LATIN_FIRST (passed by the workflow), off until one supervised trial:
+# "trial" = the first new-template post of a run only, "1" = every one
+LATIN_FIRST = os.environ.get("BOUSLA_LATIN_FIRST", "").strip().lower()
 
 
 def gate(post, date):
@@ -330,8 +332,7 @@ def export_feed(tok):
             break
         page = "&pageToken=" + r["nextPageToken"]
     os.makedirs("blog/feed", exist_ok=True)
-    json.dump({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "posts": items},
-              open("blog/feed/recent.json", "w"), ensure_ascii=False, indent=1)
+    write_json("blog/feed/recent.json", {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "posts": items})
     print("feed:", len(items), "posts")
 
 
@@ -498,7 +499,9 @@ def main():
                 seen.add(latin_title(post))
         else:
             go_live = not a.draft and not post.get("draft_only")
-            latin = latin_title(post) if new_tpl and go_live and slug_on and LATIN_FIRST else None
+            latin = latin_title(post) if new_tpl and go_live and slug_on and LATIN_FIRST in ("1", "trial") else None
+            if latin and LATIN_FIRST == "trial":
+                slug_on = False  # trial: this post only, the rest of the run keeps the Arabic title
             body = {"kind": "blogger#post", "title": latin or post["title"],
                     "content": build_content(post), "labels": post["labels"]}
             stage = "insert"
@@ -534,9 +537,9 @@ def main():
                 else:
                     rec.update(status="draft")
                 rec.pop("errors", None)
-                rec.update(id=p["id"], url=p.get("url") or rec.get("url", ""))
+                rec.update(id=p.get("id") or rec.get("id"), url=p.get("url") or rec.get("url", ""))
             except Exception as e:
-                why = str(e) if stage == "insert" else "%s (%s)" % (rec["errors"][0], e)
+                why = str(e) if stage == "insert" else "%s (%s)" % ((rec.get("errors") or ["وقف النشر في نصه"])[0], e)
                 rec.update(status="error", errors=[why]); failed += 1
         rec["at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         done["posts"] = [x for x in done["posts"] if x["slug"] != slug] + [rec]
