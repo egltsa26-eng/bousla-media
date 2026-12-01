@@ -1,12 +1,5 @@
 {
- "mode": "heads",
- "at": "2026-12-01T17:02:42Z",
- "note": "قراءة فقط: عنوان ووصف الصفحات الحية",
- "urls": [
-  "https://www.bouslajobs.com/",
-  "https://www.bouslajobs.com/2026/11/blog-post_30.html",
-  "https://www.bouslajobs.com/2026/12/blog-post_01.html",
-  "https://www.bouslajobs.com/p/blog-page.html",
-  "https://www.bouslajobs.com/search/label/%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6"
- ]
+ "mode": "dry",
+ "at": "2026-12-01T17:09:09Z",
+ "note": "تجربة جافة: يحسب التعديلات بدون كتابة (أمر HS rmx40a2seo)"
 }
