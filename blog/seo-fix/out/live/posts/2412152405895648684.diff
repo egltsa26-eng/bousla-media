@@ -1,0 +1,48 @@
+--- before
++++ after
+@@ -18,2 +18,45 @@
+ <p>المصدر: منصة جدارات (إعلانات الشركة)، وموقع الوظيف.</p>
+-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "JobPosting", "title": "مندوب مبيعات", "description": "أعلنت شركة فواز عبدالعزيز الحكير وشركاه التجارية عبر منصة جدارات عن 205 وظائف مندوب مبيعات بدوام كامل في الرياض والمدينة المنورة لحملة الثانوية العامة بدون اشتراط خبرة. الوظائف: مندوب مبيعات في الرياض (150 وظيفة) ومندوب مبيعات في المدينة المنورة (55 وظيفة).", "datePosted": "2026-11-12", "employmentType": "FULL_TIME", "hiringOrganization": {"@type": "Organization", "name": "شركة فواز عبدالعزيز الحكير وشركاه"}, "jobLocation": [{"@type": "Place", "address": {"@type": "PostalAddress", "addressLocality": "الرياض", "addressCountry": "SA"}}, {"@type": "Place", "address": {"@type": "PostalAddress", "addressLocality": "المدينة المنورة", "addressCountry": "SA"}}], "baseSalary": {"@type": "MonetaryAmount", "currency": "SAR", "value": {"@type": "QuantitativeValue", "minValue": 4000, "maxValue": 4500, "unitText": "MONTH"}}, "directApply": false}</script>+<script type="application/ld+json">
++{
++ "@context": "https://schema.org",
++ "@type": "JobPosting",
++ "title": "مندوب مبيعات",
++ "description": "أعلنت شركة فواز عبدالعزيز الحكير وشركاه التجارية عبر منصة جدارات عن 205 وظائف مندوب مبيعات بدوام كامل في الرياض والمدينة المنورة لحملة الثانوية العامة بدون اشتراط خبرة. الوظائف: مندوب مبيعات في الرياض (150 وظيفة) ومندوب مبيعات في المدينة المنورة (55 وظيفة).",
++ "datePosted": "2026-11-12",
++ "employmentType": "FULL_TIME",
++ "hiringOrganization": {
++  "@type": "Organization",
++  "name": "شركة فواز عبدالعزيز الحكير وشركاه"
++ },
++ "jobLocation": [
++  {
++   "@type": "Place",
++   "address": {
++    "@type": "PostalAddress",
++    "addressLocality": "الرياض",
++    "addressCountry": "SA"
++   }
++  },
++  {
++   "@type": "Place",
++   "address": {
++    "@type": "PostalAddress",
++    "addressLocality": "المدينة المنورة",
++    "addressCountry": "SA"
++   }
++  }
++ ],
++ "baseSalary": {
++  "@type": "MonetaryAmount",
++  "currency": "SAR",
++  "value": {
++   "@type": "QuantitativeValue",
++   "minValue": 4000,
++   "maxValue": 4500,
++   "unitText": "MONTH"
++  }
++ },
++ "directApply": false,
++ "validThrough": "2027-02-10T23:59:00+03:00"
++}
++</script>

@@ -1,0 +1,50 @@
+--- before
++++ after
+@@ -13,2 +13,47 @@
+ <p style="text-align:center;font-size:20px"><strong>للتقديم على الوظيفة <a href="https://jadarat.sa/JobDetails?Param=L2hFNXFVa1d6NXY2dmV1WlhidTlxczBGRDRtMS9qNXl1bFFkQWxRQnBkejE1aTB5bHM5SktBPT0&amp;JobTab=1&amp;IsFromJobfair=false" rel="nofollow noopener" target="_blank" style="color:#1e88e5;text-decoration:underline">اضغط هنا</a></strong></p>
+-<p>المصدر: منصة جدارات.</p>+<p>المصدر: منصة جدارات.</p>
++<script type="application/ld+json">
++{
++ "@context": "https://schema.org/",
++ "@type": "JobPosting",
++ "title": "مساعد إداري",
++ "description": "<p>شركة شنب للخدمات اللوجستية تطلب 10 موظفين بمسمى مساعد إداري بدوام كامل وعن بُعد، والإعلان منشور في منصة جدارات.</p><p>الشروط: الحصول على مؤهل الثانوية، ولا تُشترط خبرة سابقة، وإجادة اللغة العربية بمستوى متقدم.</p><p>الراتب من 4000 إلى 4500 ريال حسب الإعلان.</p>",
++ "datePosted": "2026-11-08",
++ "validThrough": "2027-02-06T23:59:00+03:00",
++ "employmentType": "FULL_TIME",
++ "hiringOrganization": {
++  "@type": "Organization",
++  "name": "شنب للخدمات اللوجستية"
++ },
++ "jobLocation": {
++  "@type": "Place",
++  "address": {
++   "@type": "PostalAddress",
++   "addressLocality": "الرياض",
++   "addressRegion": "منطقة الرياض",
++   "addressCountry": "SA"
++  }
++ },
++ "jobLocationType": "TELECOMMUTE",
++ "applicantLocationRequirements": {
++  "@type": "Country",
++  "name": "Saudi Arabia"
++ },
++ "educationRequirements": {
++  "@type": "EducationalOccupationalCredential",
++  "credentialCategory": "high school"
++ },
++ "experienceRequirements": "no requirements",
++ "baseSalary": {
++  "@type": "MonetaryAmount",
++  "currency": "SAR",
++  "value": {
++   "@type": "QuantitativeValue",
++   "minValue": 4000,
++   "maxValue": 4500,
++   "unitText": "MONTH"
++  }
++ },
++ "directApply": false
++}
++</script>

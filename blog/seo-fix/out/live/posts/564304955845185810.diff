@@ -1,0 +1,5 @@
+--- before
++++ after
+@@ -1 +1,2 @@
++<p class="bousla-status" style="background:#EEEEEE;border-right:4px solid #5C6860;padding:8px 12px;font-weight:bold;color:#5C6860">انتهى التقديم</p>
+ <p>أعلن مصرف الراجحي عبر بوابته للتوظيف عن وظيفة استشاري مبيعات في المنطقة الغربية بمدينة جدة، لحملة البكالوريوس فأعلى، والتقديم متاح حتى 20 نوفمبر 2026.</p>
