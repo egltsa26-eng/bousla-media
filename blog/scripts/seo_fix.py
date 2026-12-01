@@ -291,6 +291,9 @@ def run_plan(tok, live, only=None):
                     writes += 1
                     rec.update(id=p["id"], status="draft")
                     titles.add(latin or item["title"])
+                    # saved at once: if the run stops here, the record keeps the draft's id
+                    results["items"] = [r for r in results["items"] if r["key"] != key] + [dict(rec)]
+                    save(res_path, results)
                     p = P.call("POST", P.API + "/posts/%s/publish" % p["id"], tok)
                     rec.update(url=p.get("url", ""), status="live-latin" if latin else "done")
                     if latin:
@@ -317,9 +320,23 @@ def heads(req):
     for url in req.get("urls", []):
         for attempt in range(4):
             try:
-                st, txt = fetch(url, 120000)
+                rq = urllib.request.Request(url, headers=UA)
+                with urllib.request.urlopen(rq, timeout=30) as r:
+                    raw, ctype, final = r.read(400000), r.headers.get("Content-Type", ""), r.geturl()
+                if "pdf" in ctype.lower() or raw[:5] == b"%PDF-":
+                    out[url] = {"status": 200, "type": ctype, "final": final, "bytes": len(raw),
+                                "pdf": raw[:5] == b"%PDF-",
+                                "pdf_title": re.findall(rb"/Title\s*\(([^)]{0,200})\)", raw)[:1] and
+                                re.findall(rb"/Title\s*\(([^)]{0,200})\)", raw)[0].decode("latin-1", "replace")}
+                    break
+                txt = raw.decode("utf-8", "replace")
+                st = 200
                 head = txt.split("</head>", 1)[0]
-                out[url] = {"status": st, "title": re.findall(r"<title[^>]*>(.*?)</title>", head, re.S),
+                body_txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style)\b.*?</\1>", " ", txt, flags=re.S | re.I)))
+                out[url] = {"status": st, "type": ctype, "final": final,
+                            "h1": [re.sub(r"<[^>]+>", "", h).strip()[:200] for h in re.findall(r"<h1[^>]*>(.*?)</h1>", txt, re.S)][:3],
+                            "text": body_txt.strip()[:1500],
+                            "title": re.findall(r"<title[^>]*>(.*?)</title>", head, re.S),
                             "description": re.findall(r"<meta[^>]+name=.description.[^>]*>", head),
                             "og": re.findall(r"<meta[^>]+property=.og:(?:title|description|site_name)[^>]*>", head),
                             "canonical": re.findall(r"<link[^>]+rel=.canonical.[^>]*>", head),
@@ -328,7 +345,7 @@ def heads(req):
             except Exception as e:
                 out[url] = {"error": str(e)[:200]}
                 time.sleep(15 * (attempt + 1))
-    save(OUT + "/export/heads.json", out)
+    save(OUT + "/export/%s.json" % re.sub(r"[^a-z0-9-]", "", req.get("name", "heads")), out)
     print(json.dumps(out, ensure_ascii=False)[:3000])
 
 
