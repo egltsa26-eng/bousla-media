@@ -307,6 +307,10 @@ def run_plan(tok, live, only=None):
                 raise ValueError("عملية غير معروفة: " + item["op"])
         except Exception as e:
             rec.update(status="error", error=str(e)[:400])
+            # keep the id of a draft an earlier attempt created, so it is never lost from the record
+            prev = next((r for r in results["items"] if r["key"] == key and r.get("id")), None)
+            if prev and not rec.get("id"):
+                rec.update(id=prev["id"], url=prev.get("url", ""))
         print(key, rec.get("status"), rec.get("error", ""), rec.get("url", ""))
         results["items"] = [r for r in results["items"] if r["key"] != key] + [rec]
         save(res_path, results)
@@ -345,7 +349,7 @@ def heads(req):
             except Exception as e:
                 out[url] = {"error": str(e)[:200]}
                 time.sleep(15 * (attempt + 1))
-    save(OUT + "/export/%s.json" % re.sub(r"[^a-z0-9-]", "", req.get("name", "heads")), out)
+    save(OUT + "/export/heads-%s.json" % re.sub(r"[^a-z0-9-]", "", req.get("name", "pages")), out)
     print(json.dumps(out, ensure_ascii=False)[:3000])
 
 
