@@ -1,0 +1,48 @@
+name: Bousla SEO fix (one-off)
+
+# Older posts and pages, SEO plan of 1 Dec 2026. Started by a push of blog/seo-fix/request.json
+# (mode export = backup only, dry = what would change, live = write). Never deletes anything.
+on:
+  push:
+    branches: [main]
+    paths: ["blog/seo-fix/request.json"]
+  workflow_dispatch:
+
+# same group as the publisher: the two never edit posts at the same time
+concurrency:
+  group: bousla-blog
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run
+        env:
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
+          BLOGGER_BLOG_ID: ${{ vars.BLOGGER_BLOG_ID }}
+        run: python blog/scripts/seo_fix.py
+
+      - name: Save result
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          [ -d blog/seo-fix/out ] && git add blog/seo-fix/out
+          git diff --cached --quiet && exit 0
+          git commit -m "seo fix: $(python -c 'import json;print(json.load(open("blog/seo-fix/request.json"))["mode"])') results"
+          git pull --rebase && git push
