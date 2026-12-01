@@ -14,7 +14,7 @@ Safety: never deletes anything; a post or page is only changed when its content 
 the exported one (sha256), every "replace" must match exactly once, every JSON-LD block must parse,
 at most MAX_WRITES writes per run, and every result is saved to blog/seo-fix/out/.
 """
-import difflib, hashlib, json, os, re, sys, time, urllib.request
+import difflib, hashlib, html, json, os, re, sys, time, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import publish as P  # token(), call(), API, LD_RE, with_status(), drop_jobposting(), write_json()
@@ -172,8 +172,61 @@ def check(item, old, new):
     return errs
 
 
-def run_plan(tok, live):
+def verify(req):
+    """After a live run: open each changed page as a visitor sees it and check the change shows (read only)."""
+    plan = {(i.get("key") or i.get("id")): i for i in json.load(open("blog/seo-fix/plan.json", encoding="utf-8"))["items"]}
+    res = json.load(open(OUT + "/live/results.json", encoding="utf-8"))
+    out = {"at": now(), "items": []}
+    for r in res["items"]:
+        if r.get("status") != "done" or not r.get("url"):
+            continue
+        item, rec = plan.get(r["key"], {}), {"key": r["key"], "label": r.get("label"), "url": r["url"]}
+        url = r["url"] + ("&" if "?" in r["url"] else "?") + "nocache=" + str(int(time.time()))
+        for attempt in range(3):
+            try:
+                st, page = fetch(url)
+                break
+            except Exception as e:
+                st, page = 0, ""
+                rec["error"] = str(e)[:200]
+                time.sleep(10 * (attempt + 1))
+        rec["status"] = st
+        blocks = []
+        for m in P.LD_RE.finditer(page):
+            try:
+                blocks.append(json.loads(m.group(2)))
+            except Exception:
+                blocks.append("BAD")
+        rec["jsonld_bad"] = blocks.count("BAD")
+        rec["jobposting"] = sum(1 for b in blocks if P.is_jobposting(b))
+        def words(h):
+            return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h)).split()
+        checks = []
+        for e in item.get("edits", []):
+            if e["type"] == "replace":
+                old_txt, new_w = " ".join(words(e["old"])), words(e["new"])
+                # the first four words of the new text that the old text did not have
+                for i in range(max(1, len(new_w) - 3)):
+                    w = " ".join(new_w[i:i + 4])
+                    if w not in old_txt:
+                        checks.append(w)
+                        break
+            elif e["type"] == "status":
+                checks.append(e["text"])
+        page = " ".join(words(html.unescape(page)))
+        if item.get("op") == "new_post":
+            checks.append(item["title"])
+        rec["shows"] = {c: (c in page) for c in checks if c}
+        out["items"].append(rec)
+        time.sleep(1)
+    save(OUT + "/live/verify.json", out)
+    print(json.dumps(out, ensure_ascii=False)[:4000])
+
+
+def run_plan(tok, live, only=None):
     plan = json.load(open("blog/seo-fix/plan.json", encoding="utf-8"))
+    if only:
+        plan["items"] = [i for i in plan["items"] if (i.get("key") or i.get("id")) in only]
     tag = "live" if live else "dry"
     base = "%s/%s" % (OUT, tag)
     res_path = base + "/results.json"
@@ -285,13 +338,19 @@ def main():
     if mode == "heads":
         heads(req)
         return 0
+    if mode == "verify":
+        verify(req)
+        return 0
     tok = P.token()
     if mode == "export":
         export(tok, req)
     elif mode == "dry":
-        run_plan(tok, live=False)
+        run_plan(tok, live=False, only=req.get("only"))
     elif mode == "live":
-        run_plan(tok, live=True)
+        run_plan(tok, live=True, only=req.get("only"))
+        if req.get("verify"):
+            time.sleep(20)  # let Blogger serve the new version
+            verify(req)
     else:
         print("unknown mode", mode)
         return 1
