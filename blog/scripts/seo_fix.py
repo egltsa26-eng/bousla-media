@@ -258,9 +258,33 @@ def run_plan(tok, live):
     print("%s: %d writes" % (tag, writes))
 
 
+def heads(req):
+    """The live <head> of a few public pages (title, meta description, canonical), read only."""
+    out = {}
+    for url in req.get("urls", []):
+        for attempt in range(4):
+            try:
+                st, txt = fetch(url, 120000)
+                head = txt.split("</head>", 1)[0]
+                out[url] = {"status": st, "title": re.findall(r"<title[^>]*>(.*?)</title>", head, re.S),
+                            "description": re.findall(r"<meta[^>]+name=.description.[^>]*>", head),
+                            "og": re.findall(r"<meta[^>]+property=.og:(?:title|description|site_name)[^>]*>", head),
+                            "canonical": re.findall(r"<link[^>]+rel=.canonical.[^>]*>", head),
+                            "ld_json": len(re.findall(r"application/ld\+json", txt))}
+                break
+            except Exception as e:
+                out[url] = {"error": str(e)[:200]}
+                time.sleep(15 * (attempt + 1))
+    save(OUT + "/export/heads.json", out)
+    print(json.dumps(out, ensure_ascii=False)[:3000])
+
+
 def main():
     req = json.load(open("blog/seo-fix/request.json", encoding="utf-8"))
     mode = os.environ.get("SEO_FIX_MODE") or req.get("mode")
+    if mode == "heads":
+        heads(req)
+        return 0
     tok = P.token()
     if mode == "export":
         export(tok, req)
