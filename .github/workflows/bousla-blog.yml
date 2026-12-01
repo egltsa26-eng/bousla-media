@@ -7,10 +7,12 @@ on:
     paths: ["blog/queue/**"]
   # 15:30 Riyadh: fresh list of recent posts for the 15:45 Claude task.
   # 16:30 and 17:57 Riyadh: backup, publishes anything still waiting in today's queue.
+  # 00:05 Riyadh: the first line of the new-template posts (countdown, «انتهى التقديم») follows the date.
   schedule:
     - cron: "30 12 * * *"
     - cron: "30 13 * * *"
     - cron: "57 14 * * *"
+    - cron: "5 21 * * *"
   # Manual run from the Actions tab (used for the safe test)
   workflow_dispatch:
     inputs:
@@ -67,6 +69,9 @@ jobs:
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
           BLOGGER_BLOG_ID: ${{ vars.BLOGGER_BLOG_ID }}
+          # Repo variable BOUSLA_LATIN_FIRST=1: publish new-template posts under their latin
+          # url_slug title first, for a readable link (off until one supervised trial)
+          BOUSLA_LATIN_FIRST: ${{ vars.BOUSLA_LATIN_FIRST }}
         run: |
           FLAG=""
           [ "${{ steps.p.outputs.mode }}" = "draft" ] && FLAG="--draft"
